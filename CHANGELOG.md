@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.1
+
+- Deduplicate entity publishes by Home Assistant state.
+- Suppress volatile object-detection attributes when the visible entity state has not changed.
+
 ## 0.2.0
 
 - Add object-detection MQTT discovery entities.

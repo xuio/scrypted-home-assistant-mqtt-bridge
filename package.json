@@ -1,6 +1,6 @@
 {
   "name": "scrypted-home-assistant-mqtt-bridge",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Home Assistant MQTT discovery bridge for Scrypted cameras, motion sensors, and object detection.",
   "license": "MIT",
   "type": "commonjs",

@@ -13,6 +13,7 @@ This is useful when Scrypted is already doing camera and object-detection work, 
 - Motion, online, occupancy, binary, audio, and optional switch entities
 - Object-detection entities for person, vehicle, animal, package, face, and generic object events
 - Object count and object classes sensors with JSON attributes for the latest detections
+- State-change deduplication to avoid flooding Home Assistant Recorder with repeated object-detection frames
 - Retained state publishing so Home Assistant recovers after restart
 - Republish on `homeassistant/status = online`
 - No npm runtime dependencies
@@ -31,7 +32,7 @@ For each selected Scrypted device, the bridge publishes entities based on the in
 | `AudioSensor` | `binary_sensor.<device>_audio` |
 | object detection events | person, vehicle, animal, package, face, object, count, classes |
 
-Object detections reset to `OFF` after a configurable timeout. The default is 90 seconds.
+Object detections reset to `OFF` after a configurable timeout. The default is 90 seconds. Object-detection entities are published only when their Home Assistant state changes; this keeps Recorder from storing every repeated Scrypted detection frame while still exposing object, person, vehicle, animal, package, face, and count state changes.
 
 ## Configuration
 

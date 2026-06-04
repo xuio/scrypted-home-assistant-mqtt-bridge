@@ -281,6 +281,7 @@ class ScryptedHaMqttBridge {
     this.listeners = [];
     this.discoveryTopics = new Set();
     this.objectState = new Map();
+    this.entityStateCache = new Map();
     this.resetTimers = new Map();
     process.nextTick(() => this.restart().catch(error => this.console.error("bridge startup failed", error)));
   }
@@ -574,7 +575,7 @@ class ScryptedHaMqttBridge {
       for (const spec of this.getSpecs(device)) {
         this.mqtt.publish(this.discoveryTopic(device, spec), JSON.stringify(this.discoveryPayload(device, spec)), true);
         this.discoveryTopics.add(this.discoveryTopic(device, spec));
-        this.publishState(device, spec);
+        this.publishState(device, spec, undefined, { force: true });
         count++;
       }
     }
@@ -582,13 +583,28 @@ class ScryptedHaMqttBridge {
     this.console.log?.(`published ${count} Home Assistant MQTT discovery entities`);
   }
 
-  publishState(device, spec, explicitValue) {
+  publishEntityState(device, spec, statePayload, attributesPayload, options = {}) {
+    if (!this.mqtt)
+      return false;
+
+    const topic = this.stateTopic(device, spec);
+    if (!options.force && this.entityStateCache.get(topic) === statePayload)
+      return false;
+
+    this.entityStateCache.set(topic, statePayload);
+    this.mqtt.publish(topic, statePayload, true);
+    if (spec.attributes && attributesPayload !== undefined)
+      this.mqtt.publish(this.attributesTopic(device, spec), attributesPayload, true);
+    return true;
+  }
+
+  publishState(device, spec, explicitValue, options = {}) {
     if (spec.objectSummary || spec.objectGroup) {
-      this.publishObjectSpecState(device, spec, this.objectState.get(device.id));
+      this.publishObjectSpecState(device, spec, this.objectState.get(device.id), options);
       return;
     }
     const value = explicitValue !== undefined ? explicitValue : device[spec.property];
-    this.mqtt?.publish(this.stateTopic(device, spec), normalizeBool(value), true);
+    this.publishEntityState(device, spec, normalizeBool(value), undefined, options);
   }
 
   defaultObjectState(device) {
@@ -629,22 +645,26 @@ class ScryptedHaMqttBridge {
     });
   }
 
-  publishObjectSpecState(device, spec, state) {
+  objectStatePayload(device, spec, state) {
     const current = state || this.defaultObjectState(device);
     if (spec.objectSummary === "count")
-      this.mqtt?.publish(this.stateTopic(device, spec), String(current.count || 0), true);
-    else if (spec.objectSummary === "classes")
-      this.mqtt?.publish(this.stateTopic(device, spec), current.classes?.length ? current.classes.join(", ") : "none", true);
-    else if (spec.objectGroup) {
+      return String(current.count || 0);
+    if (spec.objectSummary === "classes")
+      return current.classes?.length ? current.classes.join(", ") : "none";
+    if (spec.objectGroup) {
       const group = OBJECT_GROUPS.find(candidate => candidate.kind === spec.objectGroup);
       const classes = new Set(current.classes || []);
       const detected = group?.kind === "object_any"
         ? (current.count || 0) > 0
         : !!group?.classes.some(className => classes.has(className));
-      this.mqtt?.publish(this.stateTopic(device, spec), normalizeBool(detected), true);
+      return normalizeBool(detected);
     }
-    if (spec.attributes)
-      this.mqtt?.publish(this.attributesTopic(device, spec), this.objectAttributes(current), true);
+    return "unknown";
+  }
+
+  publishObjectSpecState(device, spec, state, options = {}) {
+    const current = state || this.defaultObjectState(device);
+    this.publishEntityState(device, spec, this.objectStatePayload(device, spec, current), this.objectAttributes(current), options);
   }
 
   isObjectDetectionEvent(eventDetails, eventData) {
